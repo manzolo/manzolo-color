@@ -1,6 +1,6 @@
 # Manzolo Color
 
-A small color picker for Linux, written in C with GTK3: choose a color,
+A small color picker for Linux and Windows, written in C with GTK3: choose a color,
 type one, or **take it from any point of the screen with the mouse**, and
 copy it in the notation you need.
 
@@ -39,7 +39,7 @@ copy it in the notation you need.
 - **The colors used last** (picked, typed or copied) stay at the bottom, a
   click away, also after closing.
 
-## Picking from the screen: Wayland and X11
+## Picking from the screen: Wayland, X11, Windows
 
 On **Wayland** a program may not look at the screen, so the desktop does
 it: the program asks the desktop portal (`org.freedesktop.portal.Screenshot`,
@@ -54,6 +54,10 @@ one in the middle. The arrow keys move the pointer one pixel at a time
 
 ![The lens on X11, with the code of the pixel in the middle](docs/screenshots/lens.png)
 
+On **Windows** (10 and 11) it works as on X11, with the same lens and keys.
+Over the window of a program run as administrator Windows does not pass the
+click on: pick with Enter, or run this one as administrator too.
+
 ## From a terminal or a script
 
 ```sh
@@ -65,6 +69,12 @@ manzolo-color --print --format=rgb    # hex, rgb, hsl, hsv, cmyk, decimal,
 
 `--print` ends with 0 if a color was taken, 1 if you gave up, 2 if it
 could not be done. `--pick` is handy behind a key of the desktop.
+
+## Install
+
+The packages are in the [releases](https://github.com/manzolo/manzolo-color/releases):
+`.deb` (Debian 13, Ubuntu 26.04), `.rpm` (Fedora), `.pkg.tar.zst` (Arch) and
+a zip for Windows, to unpack anywhere: start `bin\manzolo-color.exe`.
 
 ## Build
 
@@ -92,7 +102,10 @@ make deb        # a Debian package, built in a clean Debian 13 container
   (`tests/fake-portal.c`) on a session bus of the tests' own: a color,
   giving up, a desktop that cannot, no portal at all.
 
-The last three are skipped where Xvfb, xdotool or dbus-daemon is missing;
+- `tests/pick-windows.c`: the same as `pick.sh` on the real screen of
+  Windows.
+
+`pick.sh`, `favorites.sh` and `portal.sh` are skipped where Xvfb, xdotool or dbus-daemon is missing;
 `packaging/ci-test.sh` runs them all in a clean Debian 13 container.
 
 ## Files
@@ -103,7 +116,6 @@ favorites in `~/.config/manzolo-color/favorites`, one color per line; the last c
 
 ## Not there
 
-- Windows: never built there, and picking from the screen is missing.
 - Several palettes with a name each; a contrast checker.
 
 MIT license.

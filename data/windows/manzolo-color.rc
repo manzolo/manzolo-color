@@ -1,0 +1,3 @@
+// The Windows resources of manzolo-color.exe: its icon in Explorer and on
+// the taskbar (made from data/it.manzolo.Color.svg).
+1 ICON "manzolo-color.ico"

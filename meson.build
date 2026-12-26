@@ -1,5 +1,5 @@
 project('manzolo-color', 'c',
-  version: '0.2.0',
+  version: '0.3.0',
   license: 'MIT',
   meson_version: '>= 0.56',
   default_options: [
@@ -28,7 +28,9 @@ add_project_arguments(
 core = static_library('color-core',
   'src/color.c',
   'src/history.c',
+  'src/lens.c',
   'src/picker.c',
+  'src/picker-win32.c',
   'src/window.c',
   dependencies: [gtk, m],
 )
@@ -38,7 +40,16 @@ core_dep = declare_dependency(
   dependencies: [gtk, m],
 )
 
-color_exe = executable('manzolo-color', 'src/main.c',
+# On Windows: the icon inside the .exe, and no console window behind it.
+color_sources = ['src/main.c']
+if host_machine.system() == 'windows'
+  color_sources += import('windows').compile_resources(
+    'data' / 'windows' / 'manzolo-color.rc',
+    depend_files: 'data' / 'windows' / 'manzolo-color.ico',
+  )
+endif
+
+color_exe = executable('manzolo-color', color_sources,
   dependencies: core_dep,
   win_subsystem: 'windows',
   install: true,
@@ -59,6 +70,17 @@ foreach name : ['color', 'history']
     ),
   )
 endforeach
+
+if host_machine.system() == 'windows'
+  # On the real screen, with the real pointer.
+  pick_windows = executable('pick-windows', 'tests' / 'pick-windows.c',
+    link_args: ['-static'],
+  )
+  test('pick-windows', pick_windows, args: [color_exe], timeout: 120,
+    suite: 'desktop',
+  )
+  subdir_done()
+endif
 
 # Picking from the screen, with a real pointer on a screen nobody sees
 # (Xvfb), and through a desktop portal that is ours (tests/fake-portal.c).

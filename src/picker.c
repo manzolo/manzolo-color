@@ -1,6 +1,6 @@
 /* picker.c - takes the color of a point of the screen.
  *
- * Two ways. On Wayland a program cannot look at the screen: it asks the
+ * Three ways; the one of Windows is in picker-win32.c. On Wayland a program cannot look at the screen: it asks the
  * desktop, through the portal (org.freedesktop.portal.Screenshot,
  * PickColor), and the desktop shows its own pointer and lens. On X11 the
  * program grabs mouse and keyboard, reads the pixels of the root window
@@ -10,6 +10,9 @@
 
 #include <math.h>
 #include <string.h>
+
+#include "lens.h"
+#include "picker-win32.h"
 
 #ifdef GDK_WINDOWING_X11
 #include <gdk/gdkx.h>
@@ -33,6 +36,8 @@ answer (PickerDone done, gpointer data, const Color *color,
 }
 
 /* ---- the portal --------------------------------------------------------- */
+
+#ifdef G_OS_UNIX
 
 #define PORTAL_NAME "org.freedesktop.portal.Desktop"
 #define PORTAL_PATH "/org/freedesktop/portal/desktop"
@@ -197,14 +202,11 @@ portal_pick (PickerDone done, gpointer data)
   g_free (sender);
 }
 
+#endif /* G_OS_UNIX */
+
 /* ---- X11 ---------------------------------------------------------------- */
 
 #ifdef GDK_WINDOWING_X11
-
-#define LENS_CELLS 15      /* pixels of the screen across the lens */
-#define LENS_ZOOM 8        /* how big each is drawn */
-#define LENS_LABEL 24      /* the strip with the color's code */
-#define LENS_AWAY 24       /* from the pointer: the lens never under it */
 
 typedef struct
 {
@@ -216,7 +218,7 @@ typedef struct
   gint       lens_x, lens_y;
   guint      again;        /* a second look, once the screen has settled */
   gboolean   taken;
-  guint8     cells[LENS_CELLS * LENS_CELLS][3];
+  Pixel      cells[LENS_CELLS * LENS_CELLS];
   PickerDone done;
   gpointer   data;
 } X11Pick;
@@ -262,71 +264,6 @@ x11_read (X11Pick *pick)
         }
   }
   g_object_unref (shot);
-}
-
-static void
-x11_color (X11Pick *pick, Color *color)
-{
-  const guint8 *centre = pick->cells[(LENS_CELLS / 2) * LENS_CELLS +
-                                     LENS_CELLS / 2];
-
-  color_from_bytes (color, centre[0], centre[1], centre[2]);
-}
-
-static gboolean
-lens_draw (GtkWidget *area, cairo_t *cr, gpointer user_data)
-{
-  X11Pick *pick = user_data;
-  Color    color;
-  gchar   *hex;
-  gint     i, j, size = LENS_CELLS * LENS_ZOOM, half = LENS_CELLS / 2;
-  cairo_text_extents_t extents;
-
-  for (j = 0; j < LENS_CELLS; j++)
-    for (i = 0; i < LENS_CELLS; i++)
-      {
-        const guint8 *c = pick->cells[j * LENS_CELLS + i];
-
-        cairo_set_source_rgb (cr, c[0] / 255.0, c[1] / 255.0, c[2] / 255.0);
-        cairo_rectangle (cr, i * LENS_ZOOM, j * LENS_ZOOM, LENS_ZOOM,
-                         LENS_ZOOM);
-        cairo_fill (cr);
-      }
-
-  /* The pixel that would be taken: a frame seen on any color. */
-  cairo_set_line_width (cr, 1.0);
-  cairo_set_source_rgb (cr, 0, 0, 0);
-  cairo_rectangle (cr, half * LENS_ZOOM - 0.5, half * LENS_ZOOM - 0.5,
-                   LENS_ZOOM + 1, LENS_ZOOM + 1);
-  cairo_stroke (cr);
-  cairo_set_source_rgb (cr, 1, 1, 1);
-  cairo_rectangle (cr, half * LENS_ZOOM - 1.5, half * LENS_ZOOM - 1.5,
-                   LENS_ZOOM + 3, LENS_ZOOM + 3);
-  cairo_stroke (cr);
-
-  x11_color (pick, &color);
-  hex = color_format (&color, COLOR_HEX);
-  cairo_set_source_rgb (cr, color.r, color.g, color.b);
-  cairo_rectangle (cr, 0, size, size, LENS_LABEL);
-  cairo_fill (cr);
-  if (color_is_light (&color))
-    cairo_set_source_rgb (cr, 0, 0, 0);
-  else
-    cairo_set_source_rgb (cr, 1, 1, 1);
-  cairo_select_font_face (cr, "monospace", CAIRO_FONT_SLANT_NORMAL,
-                          CAIRO_FONT_WEIGHT_BOLD);
-  cairo_set_font_size (cr, 13);
-  cairo_text_extents (cr, hex, &extents);
-  cairo_move_to (cr, (size - extents.width) / 2 - extents.x_bearing,
-                 size + (LENS_LABEL - extents.height) / 2 -
-                     extents.y_bearing);
-  cairo_show_text (cr, hex);
-  g_free (hex);
-
-  cairo_set_source_rgb (cr, 0.15, 0.15, 0.15);
-  cairo_rectangle (cr, 0.5, 0.5, size - 1, size + LENS_LABEL - 1);
-  cairo_stroke (cr);
-  return TRUE;
 }
 
 /* Where the lens was, the windows under it take a moment to draw
@@ -393,7 +330,7 @@ x11_answer (gpointer user_data)
   if (taken)
     {
       x11_read (pick);
-      x11_color (pick, &color);
+      lens_color (pick->cells, &color);
     }
   gtk_widget_destroy (pick->grab);
   g_free (pick);
@@ -500,7 +437,6 @@ x11_pick (PickerDone done, gpointer data)
   GdkDisplay *display = gdk_display_get_default ();
   GdkCursor  *cursor;
   GdkGrabStatus status;
-  gint        size = LENS_CELLS * LENS_ZOOM;
 
   pick->done = done;
   pick->data = data;
@@ -512,13 +448,7 @@ x11_pick (PickerDone done, gpointer data)
                              GDK_BUTTON_RELEASE_MASK | GDK_KEY_PRESS_MASK);
   gtk_widget_show (pick->grab);
 
-  pick->lens = gtk_window_new (GTK_WINDOW_POPUP);
-  gtk_window_set_type_hint (GTK_WINDOW (pick->lens),
-                            GDK_WINDOW_TYPE_HINT_TOOLTIP);
-  pick->lens_area = gtk_drawing_area_new ();
-  gtk_widget_set_size_request (pick->lens_area, size, size + LENS_LABEL);
-  g_signal_connect (pick->lens_area, "draw", G_CALLBACK (lens_draw), pick);
-  gtk_container_add (GTK_CONTAINER (pick->lens), pick->lens_area);
+  pick->lens = lens_new (pick->cells, &pick->lens_area);
 
   cursor = gdk_cursor_new_from_name (display, "crosshair");
   status = gdk_seat_grab (pick->seat, gtk_widget_get_window (pick->grab),
@@ -585,7 +515,6 @@ picker_pick (PickerDone done, gpointer data)
 #ifdef G_OS_UNIX
   portal_pick (done, data);
 #else
-  answer (done, data, NULL,
-          "Picking a color from the screen is not available here yet");
+  win32_pick (answer, done, data);
 #endif
 }

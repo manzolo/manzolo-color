@@ -11,6 +11,10 @@
  */
 #include <gtk/gtk.h>
 #include <string.h>
+#ifdef G_OS_WIN32
+#include <stdio.h>
+#include <windows.h>
+#endif
 
 #include "color.h"
 #include "history.h"
@@ -162,6 +166,17 @@ main (int argc, char **argv)
   GApplicationFlags flags = G_APPLICATION_HANDLES_COMMAND_LINE;
   GtkApplication   *app;
   int               status, i;
+
+#ifdef G_OS_WIN32
+  /* A program with a window has no console: --print and --version write on
+   * the one they were started from, unless sent to a file or a pipe. */
+  if (argc > 1 && GetStdHandle (STD_OUTPUT_HANDLE) == NULL &&
+      AttachConsole (ATTACH_PARENT_PROCESS))
+    {
+      (void) !freopen ("CONOUT$", "w", stdout);
+      (void) !freopen ("CONOUT$", "w", stderr);
+    }
+#endif
 
   /* A --print is a job of its own: it does not go to the window that may
    * be open, and it has an answer to give to who started it. */
