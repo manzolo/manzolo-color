@@ -127,6 +127,40 @@ test_unwritable (void)
   g_free (file);
 }
 
+/* What the favorites need: is it there, take it out, is there room. */
+static void
+test_remove (void)
+{
+  gchar   *path = g_build_filename (folder, "removing", NULL);
+  History *history = history_new (path, 3);
+  gchar   *text;
+  Color    red, lime, blue;
+
+  g_assert_true (color_parse ("red", &red) && color_parse ("lime", &lime) &&
+                 color_parse ("blue", &blue));
+  add (history, "red");
+  add (history, "lime");
+  g_assert_false (history_is_full (history));
+  add (history, "blue");
+  g_assert_true (history_is_full (history));
+  g_assert_true (history_contains (history, &lime));
+  g_assert_true (history_remove (history, &lime));
+  g_assert_false (history_contains (history, &lime));
+  g_assert_false (history_is_full (history));
+  /* One that is not there: nothing happens. */
+  g_assert_true (history_remove (history, &lime));
+  check (history, 0, "#0000FF");
+  check (history, 1, "#FF0000");
+  /* The same color, half transparent, is another color. */
+  red.a = 0.5;
+  g_assert_false (history_contains (history, &red));
+  history_free (history);
+  g_assert_true (g_file_get_contents (path, &text, NULL, NULL));
+  g_assert_cmpstr (text, ==, "#0000FF\n#FF0000\n");
+  g_free (text);
+  g_free (path);
+}
+
 int
 main (int argc, char **argv)
 {
@@ -135,6 +169,7 @@ main (int argc, char **argv)
   g_test_init (&argc, &argv, NULL);
   folder = g_dir_make_tmp ("manzolo-color-XXXXXX", NULL);
   g_test_add_func ("/history/order", test_order);
+  g_test_add_func ("/history/remove", test_remove);
   g_test_add_func ("/history/damaged", test_damaged);
   g_test_add_func ("/history/unwritable", test_unwritable);
   status = g_test_run ();

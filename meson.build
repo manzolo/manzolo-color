@@ -1,5 +1,5 @@
 project('manzolo-color', 'c',
-  version: '0.1.0',
+  version: '0.2.0',
   license: 'MIT',
   meson_version: '>= 0.56',
   default_options: [
@@ -71,17 +71,26 @@ fake_portal = executable('fake-portal', 'tests' / 'fake-portal.c',
   dependencies: dependency('gio-2.0'),
   build_by_default: false,
 )
+find_color = executable('find-color', 'tests' / 'find-color.c',
+  dependencies: gtk,
+  build_by_default: false,
+)
+# Each on a screen of its own: they run at the same time.
+test('favorites', find_program('tests' / 'favorites.sh'),
+  env: ['COLOR_BUILD=' + meson.current_build_dir()],
+  depends: [find_color, color_exe],
+  timeout: 120,
+  suite: 'window',
+)
 test('pick', find_program('tests' / 'pick.sh'),
   env: ['COLOR_BUILD=' + meson.current_build_dir()],
   depends: [paint_color, color_exe],
   timeout: 120,
-  is_parallel: false,
   suite: 'window',
 )
 test('portal', find_program('tests' / 'portal.sh'),
   env: ['COLOR_BUILD=' + meson.current_build_dir()],
   depends: [fake_portal, color_exe],
   timeout: 120,
-  is_parallel: false,
   suite: 'window',
 )

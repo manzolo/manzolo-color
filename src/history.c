@@ -93,6 +93,40 @@ history_add (History *history, const Color *color)
   return history_save (history);
 }
 
+static gboolean
+history_find (const History *history, const Color *color, guint *at)
+{
+  gchar   *hex = color_format (color, COLOR_HEX);
+  gboolean found = g_ptr_array_find_with_equal_func (history->colors, hex,
+                                                     g_str_equal, at);
+
+  g_free (hex);
+  return found;
+}
+
+gboolean
+history_contains (const History *history, const Color *color)
+{
+  return history_find (history, color, NULL);
+}
+
+gboolean
+history_remove (History *history, const Color *color)
+{
+  guint at;
+
+  if (!history_find (history, color, &at))
+    return TRUE;
+  g_ptr_array_remove_index (history->colors, at);
+  return history_save (history);
+}
+
+gboolean
+history_is_full (const History *history)
+{
+  return history->colors->len >= history->max;
+}
+
 gboolean
 history_clear (History *history)
 {

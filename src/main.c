@@ -104,9 +104,21 @@ pick_activated (GSimpleAction *action, GVariant *parameter,
 }
 
 static void
+favorite_activated (GSimpleAction *action, GVariant *parameter,
+                    gpointer user_data)
+{
+  color_window_toggle_favorite (color_window_present (user_data));
+}
+
+static void
 quit_activated (GSimpleAction *action, GVariant *parameter,
                 gpointer user_data)
 {
+  GtkWindow *window = gtk_application_get_active_window (user_data);
+
+  /* Closed as with its own button, so that it saves its settings. */
+  if (window != NULL)
+    gtk_widget_destroy (GTK_WIDGET (window));
   g_application_quit (user_data);
 }
 
@@ -115,15 +127,19 @@ startup (GApplication *app, gpointer user_data)
 {
   static const GActionEntry actions[] = {
     { "pick", pick_activated },
+    { "favorite", favorite_activated },
     { "quit", quit_activated },
   };
   static const gchar *pick_keys[] = { "<Primary>p", NULL };
+  static const gchar *favorite_keys[] = { "<Primary>d", NULL };
   static const gchar *quit_keys[] = { "<Primary>q", NULL };
 
   g_action_map_add_action_entries (G_ACTION_MAP (app), actions,
                                    G_N_ELEMENTS (actions), app);
   gtk_application_set_accels_for_action (GTK_APPLICATION (app), "app.pick",
                                          pick_keys);
+  gtk_application_set_accels_for_action (GTK_APPLICATION (app),
+                                         "app.favorite", favorite_keys);
   gtk_application_set_accels_for_action (GTK_APPLICATION (app), "app.quit",
                                          quit_keys);
 }

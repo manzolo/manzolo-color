@@ -33,6 +33,9 @@ copy it in the notation you need.
   `rgb(30 144 255 / 50%)`, `tomato`…), then Enter.
 - **By hand**: saturation and brightness on the plane, hue on the bar,
   opacity on the slider.
+- **Favorites**: the star next to the color (or Ctrl+D) keeps it; a click
+  takes it back, the right button removes it. They stay until you remove
+  them.
 - **The colors used last** (picked, typed or copied) stay at the bottom, a
   click away, also after closing.
 
@@ -83,22 +86,24 @@ make deb        # a Debian package, built in a clean Debian 13 container
   A rectangle is painted in two known colors and the color must be the one
   of the very pixel under the pointer, at the border between the two, at
   the corners, where the lens was a moment before.
+- `tests/favorites.sh`: adding, taking and removing favorites in the real
+  window, with keys and clicks.
 - `tests/portal.sh`: the Wayland way, with a portal of the tests' own
   (`tests/fake-portal.c`) on a session bus of the tests' own: a color,
   giving up, a desktop that cannot, no portal at all.
 
-The last two are skipped where Xvfb, xdotool or dbus-daemon is missing;
+The last three are skipped where Xvfb, xdotool or dbus-daemon is missing;
 `packaging/ci-test.sh` runs them all in a clean Debian 13 container.
 
 ## Files
 
-The colors used last are in `~/.config/manzolo-color/recent`, one per
-line; the last color and the notation copied last in
+The colors used last are in `~/.config/manzolo-color/recent` and the
+favorites in `~/.config/manzolo-color/favorites`, one color per line; the last color and the notation copied last in
 `~/.config/manzolo-color/settings.ini`.
 
 ## Not there
 
 - Windows: never built there, and picking from the screen is missing.
-- Palettes to save and name; a contrast checker.
+- Several palettes with a name each; a contrast checker.
 
 MIT license.

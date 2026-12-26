@@ -9,6 +9,9 @@
 #include "picker.h"
 
 #define RECENT_MAX 16
+#define FAVORITES_MAX 200
+#define STRIP_ROW 11          /* as many as fit across the window */
+#define FAVORITES_HEIGHT 92   /* then they scroll */
 #define PLANE_HEIGHT 170
 #define HUE_HEIGHT 18
 
@@ -25,6 +28,8 @@ typedef struct
   GtkWidget *value[COLOR_N_FORMATS];
   GtkWidget *label[COLOR_N_FORMATS];
   GtkWidget *recent;
+  GtkWidget *favorites_box;
+  GtkWidget *star;
 
   /* The color, as the window handles it: a grey keeps its hue. */
   gdouble h, s, v, a;
@@ -33,6 +38,7 @@ typedef struct
   gdouble          plane_hue;
 
   History    *history;
+  History    *favorites;
   ColorFormat preferred;            /* the format copied last */
   gboolean    setting;              /* the program moves the slider */
   guint       status_timer;
@@ -125,6 +131,24 @@ status_say (ColorWindow *w, const gchar *text)
 
 static void recent_refresh (ColorWindow *w);
 
+/* The star is full when the color shown is a favorite. */
+static void
+star_refresh (ColorWindow *w)
+{
+  Color    color;
+  gboolean kept;
+
+  get_color (w, &color);
+  kept = history_contains (w->favorites, &color);
+  gtk_image_set_from_icon_name (
+      GTK_IMAGE (gtk_button_get_image (GTK_BUTTON (w->star))),
+      kept ? "starred-symbolic" : "non-starred-symbolic",
+      GTK_ICON_SIZE_BUTTON);
+  gtk_widget_set_tooltip_text (w->star,
+                               kept ? "Remove from the favorites (Ctrl+D)"
+                                    : "Add to the favorites (Ctrl+D)");
+}
+
 /* The color changed: every part of the window that shows it follows. */
 static void
 refresh (ColorWindow *w)
@@ -151,6 +175,7 @@ refresh (ColorWindow *w)
   gtk_widget_queue_draw (w->plane);
   gtk_widget_queue_draw (w->hue);
   gtk_widget_queue_draw (w->swatch);
+  star_refresh (w);
 }
 
 static void
@@ -417,10 +442,28 @@ recent_clicked (GtkButton *button, gpointer user_data)
   set_color (user_data, g_object_get_data (G_OBJECT (button), "color"));
 }
 
-static void
-recent_refresh (ColorWindow *w)
+static void favorite_remove (ColorWindow *w, const Color *color);
+
+/* The right button on a favorite takes it out. */
+static gboolean
+favorite_press (GtkWidget *button, GdkEventButton *event, gpointer user_data)
 {
-  GList *children = gtk_container_get_children (GTK_CONTAINER (w->recent));
+  Color color;
+
+  if (event->button != GDK_BUTTON_SECONDARY)
+    return FALSE;
+  /* A copy: the button, and its color, go away with the favorite. */
+  color = *(Color *) g_object_get_data (G_OBJECT (button), "color");
+  favorite_remove (user_data, &color);
+  return TRUE;
+}
+
+/* Fills `box` with a button for each color of the list, or with `none`. */
+static void
+strip_fill (ColorWindow *w, GtkWidget *box, const History *list,
+            const gchar *none, gboolean favorites)
+{
+  GList *children = gtk_container_get_children (GTK_CONTAINER (box));
   GList *l;
   guint  i;
   Color  color;
@@ -429,21 +472,24 @@ recent_refresh (ColorWindow *w)
     gtk_widget_destroy (l->data);
   g_list_free (children);
 
-  if (history_length (w->history) == 0)
+  if (history_length (list) == 0)
     {
-      GtkWidget *none = gtk_label_new ("The colors you pick or copy stay here");
+      GtkWidget *label = gtk_label_new (none);
 
-      gtk_style_context_add_class (gtk_widget_get_style_context (none),
+      gtk_style_context_add_class (gtk_widget_get_style_context (label),
                                    "dim-label");
-      gtk_widget_set_halign (none, GTK_ALIGN_START);
-      gtk_container_add (GTK_CONTAINER (w->recent), none);
+      gtk_widget_set_halign (label, GTK_ALIGN_START);
+      gtk_container_add (GTK_CONTAINER (box), label);
     }
-  for (i = 0; history_get (w->history, i, &color); i++)
+  for (i = 0; history_get (list, i, &color); i++)
     {
       GtkWidget *button = gtk_button_new ();
       GtkWidget *area = gtk_drawing_area_new ();
       Color     *kept = g_memdup2 (&color, sizeof color);
       gchar     *hex = color_format (&color, COLOR_HEX);
+      gchar     *tip = favorites
+                           ? g_strdup_printf ("%s (right click to remove)", hex)
+                           : g_strdup (hex);
 
       gtk_widget_set_size_request (area, 20, 20);
       g_object_set_data_full (G_OBJECT (area), "color", kept, g_free);
@@ -453,12 +499,86 @@ recent_refresh (ColorWindow *w)
       gtk_button_set_relief (GTK_BUTTON (button), GTK_RELIEF_NONE);
       gtk_style_context_add_class (gtk_widget_get_style_context (button),
                                    "recent-color");
-      gtk_widget_set_tooltip_text (button, hex);
+      gtk_widget_set_tooltip_text (button, tip);
       g_signal_connect (button, "clicked", G_CALLBACK (recent_clicked), w);
-      gtk_container_add (GTK_CONTAINER (w->recent), button);
+      if (favorites)
+        g_signal_connect (button, "button-press-event",
+                          G_CALLBACK (favorite_press), w);
+      gtk_container_add (GTK_CONTAINER (box), button);
+      g_free (tip);
       g_free (hex);
     }
-  gtk_widget_show_all (w->recent);
+  gtk_widget_show_all (box);
+}
+
+static void
+recent_refresh (ColorWindow *w)
+{
+  strip_fill (w, w->recent, w->history,
+              "The colors you pick or copy stay here", FALSE);
+}
+
+static void
+favorites_refresh (ColorWindow *w)
+{
+  strip_fill (w, w->favorites_box, w->favorites,
+              "The star keeps a color here", TRUE);
+  star_refresh (w);
+}
+
+/* ---- favorites ---------------------------------------------------------- */
+
+static void
+favorites_say (ColorWindow *w, const Color *color, const gchar *what,
+               gboolean written)
+{
+  gchar *hex = color_format (color, COLOR_HEX);
+  gchar *said = written
+                    ? g_strdup_printf ("%s %s", hex, what)
+                    : g_strdup ("The favorites could not be saved on disk");
+
+  status_say (w, said);
+  g_free (said);
+  g_free (hex);
+}
+
+static void
+favorite_remove (ColorWindow *w, const Color *color)
+{
+  gboolean written = history_remove (w->favorites, color);
+
+  favorites_refresh (w);
+  favorites_say (w, color, "removed from the favorites", written);
+}
+
+void
+color_window_toggle_favorite (GtkWidget *window)
+{
+  ColorWindow *w = g_object_get_data (G_OBJECT (window), "color-window");
+  Color        color;
+  gboolean     written;
+
+  get_color (w, &color);
+  if (history_contains (w->favorites, &color))
+    {
+      favorite_remove (w, &color);
+      return;
+    }
+  /* Never one pushed out in silence: these were chosen. */
+  if (history_is_full (w->favorites))
+    {
+      status_say (w, "The favorites are full: remove one first");
+      return;
+    }
+  written = history_add (w->favorites, &color);
+  favorites_refresh (w);
+  favorites_say (w, &color, "added to the favorites", written);
+}
+
+static void
+star_clicked (GtkButton *button, gpointer user_data)
+{
+  color_window_toggle_favorite (((ColorWindow *) user_data)->window);
 }
 
 /* ---- typing a color, copying one ---------------------------------------- */
@@ -570,6 +690,7 @@ window_destroyed (GtkWidget *window, gpointer user_data)
     g_source_remove (w->status_timer);
   g_clear_pointer (&w->plane_picture, cairo_surface_destroy);
   history_free (w->history);
+  history_free (w->favorites);
   g_free (w);
 }
 
@@ -588,6 +709,30 @@ drawing_area (ColorWindow *w, gint height, GCallback draw, GCallback press,
   if (motion != NULL)
     g_signal_connect (area, "motion-notify-event", motion, w);
   return area;
+}
+
+static GtkWidget *
+strip_title (const gchar *text)
+{
+  GtkWidget *label = gtk_label_new (text);
+
+  gtk_label_set_xalign (GTK_LABEL (label), 0.0);
+  return label;
+}
+
+static GtkWidget *
+strip_new (void)
+{
+  GtkWidget *box = gtk_flow_box_new ();
+
+  gtk_flow_box_set_selection_mode (GTK_FLOW_BOX (box), GTK_SELECTION_NONE);
+  gtk_flow_box_set_max_children_per_line (GTK_FLOW_BOX (box), RECENT_MAX);
+  /* Or it asks for the height of a single column. */
+  gtk_flow_box_set_min_children_per_line (GTK_FLOW_BOX (box), STRIP_ROW);
+  gtk_flow_box_set_homogeneous (GTK_FLOW_BOX (box), FALSE);
+  gtk_widget_set_halign (box, GTK_ALIGN_START);
+  gtk_widget_set_valign (box, GTK_ALIGN_START);
+  return box;
 }
 
 static void
@@ -633,6 +778,9 @@ color_window_present (GtkApplication *app)
   path = color_config_file ("recent");
   w->history = history_new (path, RECENT_MAX);
   g_free (path);
+  path = color_config_file ("favorites");
+  w->favorites = history_new (path, FAVORITES_MAX);
+  g_free (path);
 
   w->window = gtk_application_window_new (app);
   gtk_window_set_title (GTK_WINDOW (w->window), "Manzolo Color");
@@ -671,6 +819,11 @@ color_window_present (GtkApplication *app)
   row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 8);
   w->swatch = drawing_area (w, 44, G_CALLBACK (swatch_draw), NULL, NULL);
   gtk_box_pack_start (GTK_BOX (row), w->swatch, TRUE, TRUE, 0);
+  w->star = gtk_button_new ();
+  gtk_button_set_image (GTK_BUTTON (w->star), gtk_image_new ());
+  gtk_button_set_always_show_image (GTK_BUTTON (w->star), TRUE);
+  g_signal_connect (w->star, "clicked", G_CALLBACK (star_clicked), w);
+  gtk_box_pack_start (GTK_BOX (row), w->star, FALSE, FALSE, 0);
   w->pick = gtk_button_new ();
   {
     GtkWidget *inside = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
@@ -737,14 +890,23 @@ color_window_present (GtkApplication *app)
   gtk_box_pack_start (GTK_BOX (box),
                       gtk_separator_new (GTK_ORIENTATION_HORIZONTAL), FALSE,
                       FALSE, 0);
-  w->recent = gtk_flow_box_new ();
-  gtk_flow_box_set_selection_mode (GTK_FLOW_BOX (w->recent),
-                                   GTK_SELECTION_NONE);
-  gtk_flow_box_set_max_children_per_line (GTK_FLOW_BOX (w->recent),
-                                          RECENT_MAX);
-  gtk_flow_box_set_min_children_per_line (GTK_FLOW_BOX (w->recent), 8);
-  gtk_flow_box_set_homogeneous (GTK_FLOW_BOX (w->recent), FALSE);
-  gtk_widget_set_halign (w->recent, GTK_ALIGN_START);
+  gtk_box_pack_start (GTK_BOX (box), strip_title ("Favorites"), FALSE, FALSE,
+                      0);
+  w->favorites_box = strip_new ();
+  {
+    GtkWidget *scroll = gtk_scrolled_window_new (NULL, NULL);
+
+    gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scroll),
+                                    GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_propagate_natural_height (
+        GTK_SCROLLED_WINDOW (scroll), TRUE);
+    gtk_scrolled_window_set_max_content_height (GTK_SCROLLED_WINDOW (scroll),
+                                                FAVORITES_HEIGHT);
+    gtk_container_add (GTK_CONTAINER (scroll), w->favorites_box);
+    gtk_box_pack_start (GTK_BOX (box), scroll, FALSE, FALSE, 0);
+  }
+  gtk_box_pack_start (GTK_BOX (box), strip_title ("Recent"), FALSE, FALSE, 0);
+  w->recent = strip_new ();
   gtk_box_pack_start (GTK_BOX (box), w->recent, FALSE, FALSE, 0);
 
   w->status = gtk_label_new ("");
@@ -756,6 +918,7 @@ color_window_present (GtkApplication *app)
   gtk_box_pack_start (GTK_BOX (box), w->status, FALSE, FALSE, 0);
 
   recent_refresh (w);
+  favorites_refresh (w);
   refresh (w);
   gtk_widget_show_all (w->window);
   /* Not in the entry: its hint would be hidden at once. */

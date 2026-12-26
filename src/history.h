@@ -1,4 +1,5 @@
-/* history.h - the colors used last, newest first, kept in a file. */
+/* history.h - a list of colors, newest first, kept in a file: the colors
+ * used last, and the favorites. */
 #ifndef HISTORY_H
 #define HISTORY_H
 
@@ -13,6 +14,11 @@ void     history_free (History *history);
 /* Puts the color first; one already there moves, it is not repeated.
  * Writes the file: FALSE if that failed. */
 gboolean history_add (History *history, const Color *color);
+gboolean history_contains (const History *history, const Color *color);
+/* Takes the color out, if it is there, and writes the file. */
+gboolean history_remove (History *history, const Color *color);
+/* TRUE if one more color would push the oldest out. */
+gboolean history_is_full (const History *history);
 /* Forgets them all, and writes the file. */
 gboolean history_clear (History *history);
 

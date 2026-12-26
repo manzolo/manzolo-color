@@ -13,7 +13,7 @@ for tool in xvfb-run dbus-daemon; do
 done
 if [ -z "${PORTAL_INSIDE:-}" ]; then
   export PORTAL_INSIDE=1
-  exec xvfb-run -a -s "-screen 0 800x600x24" "$0" "$@"
+  exec xvfb-run -a -n 320 -s "-screen 0 800x600x24" "$0" "$@"
 fi
 
 work=$(mktemp -d)

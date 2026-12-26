@@ -14,7 +14,7 @@ for tool in xvfb-run xdotool; do
 done
 if [ -z "${PICK_INSIDE:-}" ]; then
   export PICK_INSIDE=1
-  exec xvfb-run -a -s "-screen 0 1000x700x24" "$0" "$@"
+  exec xvfb-run -a -n 300 -s "-screen 0 1000x700x24" "$0" "$@"
 fi
 
 work=$(mktemp -d)

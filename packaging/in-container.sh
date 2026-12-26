@@ -59,7 +59,7 @@ Description: small color picker that takes colors from the screen
  any common notation, or take it from any point of the screen with the
  mouse. The color is shown, ready to copy, as HEX, RGB, HSL, HSV, CMYK,
  decimal and float triples, 0x code and nearest CSS name; the colors used
- last are kept. On Wayland the screen is read through the desktop portal
+ last are kept, and the favorites until removed. On Wayland the screen is read through the desktop portal
  (xdg-desktop-portal), on X11 by the program itself, with a lens.
 CONTROL
 
