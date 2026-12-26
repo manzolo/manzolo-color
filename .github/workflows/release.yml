@@ -65,14 +65,35 @@ jobs:
         run: |
           version=$(sed -n "s/^  version: '\(.*\)',$/\1/p" meson.build)
           packaging/windows/bundle.sh build "$version"
+      - name: The zip, unpacked and tried without MSYS2 in sight
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          Expand-Archive (Get-Item dist\*.zip) unpacked
+          $exe = (Get-Item unpacked\*\bin\manzolo-color.exe).FullName
+          build\pick-windows.exe $exe
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # The window, seen: still there after a while, and photographed.
+          $window = Start-Process $exe -PassThru
+          Start-Sleep 10
+          if ($window.HasExited) { "the window closed by itself"; exit 1 }
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+          $graphics = [System.Drawing.Graphics]::FromImage($picture)
+          $graphics.CopyFromScreen(0, 0, 0, 0, $picture.Size)
+          $picture.Save("$PWD\window.png")
+          Stop-Process $window
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: window
+          path: window.png
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: dist/*.zip
-      - uses: actions/upload-artifact@v7
-        with:
-          name: pick-windows
-          path: build/pick-windows.exe
 
   linux:
     # The packages of the other Linuxes, each made and tried in a clean
