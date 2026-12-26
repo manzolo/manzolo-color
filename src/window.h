@@ -1,0 +1,17 @@
+/* window.h - the window: the color, its formats, the colors used last. */
+#ifndef WINDOW_H
+#define WINDOW_H
+
+#include <gtk/gtk.h>
+
+/* The program has one window: made at the first call, shown at each. */
+GtkWidget *color_window_present (GtkApplication *app);
+
+/* Starts choosing a color from the screen, as the button does. */
+void color_window_pick (GtkWidget *window);
+
+/* Where the program keeps its files: the colors used last ("recent") and
+ * the settings ("settings.ini"). To be freed. */
+gchar *color_config_file (const gchar *name);
+
+#endif

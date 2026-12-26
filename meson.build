@@ -1,0 +1,87 @@
+project('manzolo-color', 'c',
+  version: '0.1.0',
+  license: 'MIT',
+  meson_version: '>= 0.56',
+  default_options: [
+    'c_std=gnu11',
+    'warning_level=2',
+    'buildtype=release',
+  ],
+)
+
+app_id = 'it.manzolo.Color'
+
+# GTK3 brings GLib, GIO, Pango and Cairo.
+gtk = dependency('gtk+-3.0', version: '>= 3.22')
+m = meson.get_compiler('c').find_library('m', required: false)
+
+add_project_arguments(
+  '-DAPP_ID="@0@"'.format(app_id),
+  '-DAPP_VERSION="@0@"'.format(meson.project_version()),
+  # GTK callbacks rarely use all of their arguments.
+  '-Wno-unused-parameter',
+  '-Wno-missing-field-initializers',
+  language: 'c',
+)
+
+# Everything but main() is a library, so that the tests can link it.
+core = static_library('color-core',
+  'src/color.c',
+  'src/history.c',
+  'src/picker.c',
+  'src/window.c',
+  dependencies: [gtk, m],
+)
+core_dep = declare_dependency(
+  link_with: core,
+  include_directories: include_directories('src'),
+  dependencies: [gtk, m],
+)
+
+color_exe = executable('manzolo-color', 'src/main.c',
+  dependencies: core_dep,
+  win_subsystem: 'windows',
+  install: true,
+)
+
+install_data('data' / app_id + '.desktop',
+  install_dir: get_option('datadir') / 'applications',
+)
+install_data('data' / app_id + '.svg',
+  install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'scalable' / 'apps',
+)
+
+# These need no display.
+foreach name : ['color', 'history']
+  test(name,
+    executable('test-' + name, 'tests' / 'test-' + name + '.c',
+      dependencies: core_dep,
+    ),
+  )
+endforeach
+
+# Picking from the screen, with a real pointer on a screen nobody sees
+# (Xvfb), and through a desktop portal that is ours (tests/fake-portal.c).
+# Skipped where Xvfb, xdotool or dbus-daemon is missing.
+paint_color = executable('paint-color', 'tests' / 'paint-color.c',
+  dependencies: gtk,
+  build_by_default: false,
+)
+fake_portal = executable('fake-portal', 'tests' / 'fake-portal.c',
+  dependencies: dependency('gio-2.0'),
+  build_by_default: false,
+)
+test('pick', find_program('tests' / 'pick.sh'),
+  env: ['COLOR_BUILD=' + meson.current_build_dir()],
+  depends: [paint_color, color_exe],
+  timeout: 120,
+  is_parallel: false,
+  suite: 'window',
+)
+test('portal', find_program('tests' / 'portal.sh'),
+  env: ['COLOR_BUILD=' + meson.current_build_dir()],
+  depends: [fake_portal, color_exe],
+  timeout: 120,
+  is_parallel: false,
+  suite: 'window',
+)

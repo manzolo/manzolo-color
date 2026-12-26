@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Application
+Name=Manzolo Color
+GenericName=Color Picker
+GenericName[it]=Selettore di colori
+Comment=Pick a color, from the screen too, and copy it as HEX, RGB, HSL…
+Comment[it]=Scegli un colore, anche dallo schermo, e copialo come HEX, RGB, HSL…
+Exec=manzolo-color
+Icon=it.manzolo.Color
+Terminal=false
+Categories=Utility;Graphics;GTK;
+Keywords=color;colour;picker;eyedropper;hex;rgb;colore;contagocce;
+StartupNotify=true
+StartupWMClass=it.manzolo.Color
+Actions=pick;
+
+[Desktop Action pick]
+Name=Pick from Screen
+Name[it]=Prendi dallo schermo
+Exec=manzolo-color --pick
